@@ -1,0 +1,252 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Healthcare Patient Risk Prediction</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <main class="container">
+        <header class="hero">
+            
+            <h1>Healthcare Patient Risk</h1>
+            <p>Please Enter patient information.</p>
+        </header>
+
+        {% if error %}
+        <section class="message error" role="alert">
+            <strong>Unable to predict</strong>
+            <p>{{ error }}</p>
+        </section>
+        {% endif %}
+
+        {% if result %}
+        <section class="result-card">
+            <div class="result-heading">Prediction result</div>
+            <h2 class="{% if result.prediction == 1 %}high{% else %}low{% endif %}">
+                {{ result.label }}
+            </h2>
+
+            <div class="probability-grid">
+                <div class="probability">
+                    <span>Low Risk probability</span>
+                    <strong>{{ result.low_probability }}%</strong>
+                </div>
+                <div class="probability">
+                    <span>High Risk probability</span>
+                    <strong>{{ result.high_probability }}%</strong>
+                </div>
+            </div>
+            
+        </section>
+        {% endif %}
+
+        <form method="POST" action="/" class="patient-form">
+            <div class="section-heading">
+                <h2>Patient details</h2>
+                <p>Complete all fields using the available options.</p>
+            </div>
+
+            <div class="form-grid">
+                {% for field in fields %}
+                <div class="form-group">
+                    <label for="{{ field.name }}">
+                        {{ field.label }}
+                    </label>
+                    {% if field.name in ["BMI_Category", "BP_Category", "Glucose_Category", "Age_Group"] %}
+                    <input
+                        id="{{ field.name }}"
+                        name="{{ field.name }}"
+                        type="text"
+                        value="{{ request.form.get(field.name, '') }}"
+                        placeholder="Calculated automatically"
+                        readonly
+                        required
+                    >
+                    {% elif field.type == "select" %}
+                    <select id="{{ field.name }}"
+                            name="{{ field.name }}" required>
+                        <option value="">Select {{ field.label }}</option>
+                        {% for option in field.options %}
+                        <option value="{{ option }}"
+                            {% if request.form.get(field.name) == option %}
+                            selected
+                            {% endif %}>
+                            {{ option }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% else %}
+                    <input
+                        id="{{ field.name }}"
+                        name="{{ field.name }}"
+                        type="number"
+                        min="{% if field.name == 'Age' %}18{% else %}0{% endif %}"
+                        step="{% if field.name == 'Age' %}1{% else %}any{% endif %}"
+                        value="{{ request.form.get(field.name, '') }}"
+                        required
+                    >
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+
+            <button type="submit">Predict Risk</button>
+        </form>
+
+        <footer>
+            <p>
+                Educational demonstration only. Do not use this model
+                to make real patient-care decisions.
+            </p>
+        </footer>
+    </main>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Get form fields
+    const ageInput = document.getElementById("Age");
+    const ageGroupInput = document.getElementById("Age_Group");
+
+    const bmiInput = document.getElementById("BMI");
+    const bmiCategoryInput = document.getElementById("BMI_Category");
+
+    const systolicInput =
+        document.getElementById("Blood_Pressure_Systolic");
+    const diastolicInput =
+        document.getElementById("Blood_Pressure_Diastolic");
+    const bpCategoryInput = document.getElementById("BP_Category");
+
+    const glucoseInput = document.getElementById("Blood_Glucose");
+    const glucoseCategoryInput =
+        document.getElementById("Glucose_Category");
+
+    // Update a field and notify the browser of the change
+    function setCategory(field, category) {
+        if (!field) return;
+
+        field.value = category;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    // 1. BMI Category
+    function updateBMICategory() {
+        if (!bmiInput || !bmiCategoryInput) return;
+
+        const bmi = parseFloat(bmiInput.value);
+
+        if (bmiInput.value.trim() === "" ||
+            !Number.isFinite(bmi) || bmi <= 0) {
+            setCategory(bmiCategoryInput, "");
+        } else if (bmi < 18.5) {
+            setCategory(bmiCategoryInput, "Underweight");
+        } else if (bmi < 25) {
+            setCategory(bmiCategoryInput, "Normal");
+        } else if (bmi < 30) {
+            setCategory(bmiCategoryInput, "Overweight");
+        } else {
+            setCategory(bmiCategoryInput, "Obese");
+        }
+    }
+
+    // 2. Age Group
+    function updateAgeGroup() {
+        if (!ageInput || !ageGroupInput) return;
+
+        const age = parseFloat(ageInput.value);
+
+        if (ageInput.value.trim() === "" ||
+            !Number.isFinite(age) || age < 18) {
+            setCategory(ageGroupInput, "");
+        } else if (age <= 30) {
+        setCategory(ageGroupInput, "18-30");
+        } else if (age <= 45) {
+            setCategory(ageGroupInput, "31-45");
+        } else if (age <= 60) {
+            setCategory(ageGroupInput, "46-60");
+        } else if (age <= 75) {
+            setCategory(ageGroupInput, "61-75");
+        } else {
+            setCategory(ageGroupInput, "75+");
+        }
+    }
+
+    // 3. BP Category
+    function updateBPCategory() {
+        if (!systolicInput || !bpCategoryInput) {
+            return;
+        }
+
+        const systolic = parseFloat(systolicInput.value);
+
+        if (systolicInput.value.trim() === "" ||
+            !Number.isFinite(systolic) ||
+            systolic <= 0) {
+            setCategory(bpCategoryInput, "");
+        } else if (systolic >= 140) {
+            setCategory(bpCategoryInput, "Very High");
+        } else if (systolic >= 130) {
+            setCategory(bpCategoryInput, "High");
+        } else if (systolic > 120) {
+            setCategory(bpCategoryInput, "Elevated");
+        } else {
+            setCategory(bpCategoryInput, "Normal");
+        }
+    }
+
+    // 4. Glucose Category (example assumes mg/dL fasting glucose)
+    function updateGlucoseCategory() {
+        if (!glucoseInput || !glucoseCategoryInput) return;
+
+        const glucose = parseFloat(glucoseInput.value);
+
+        if (glucoseInput.value.trim() === "" ||
+            !Number.isFinite(glucose) || glucose <= 0) {
+            setCategory(glucoseCategoryInput, "");
+        } else if (glucose < 70) {
+            setCategory(glucoseCategoryInput, "Low");
+        } else if (glucose < 100) {
+            setCategory(glucoseCategoryInput, "Normal");
+        } else if (glucose < 126) {
+            setCategory(glucoseCategoryInput, "Elevated");
+        } else {
+            setCategory(glucoseCategoryInput, "High");
+        }
+    }
+
+    // Listen for user input
+    if (bmiInput) {
+        bmiInput.addEventListener("input", updateBMICategory);
+        bmiInput.addEventListener("change", updateBMICategory);
+    }
+
+    if (ageInput) {
+        ageInput.addEventListener("input", updateAgeGroup);
+        ageInput.addEventListener("change", updateAgeGroup);
+    }
+
+    [systolicInput, diastolicInput].forEach(function (field) {
+        if (field) {
+            field.addEventListener("input", updateBPCategory);
+            field.addEventListener("change", updateBPCategory);
+        }
+    });
+
+    if (glucoseInput) {
+        glucoseInput.addEventListener("input", updateGlucoseCategory);
+        glucoseInput.addEventListener("change", updateGlucoseCategory);
+    }
+
+    // Initialize categories when the page loads
+    updateBMICategory();
+    updateAgeGroup();
+    updateBPCategory();
+    updateGlucoseCategory();
+});
+</script>
+</body>
+</html>
